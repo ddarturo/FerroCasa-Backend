@@ -29,6 +29,26 @@ export const errorHandlerMiddleware = (err, req, res, next) => {
     });
   }
 
+  if (err.code === 'P2000') {
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: 'FIELD_TOO_LONG',
+        message: 'Uno de los campos enviados excede la longitud máxima permitida.',
+      },
+    });
+  }
+
+  if (err.code === 'P2003') {
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: 'FOREIGN_KEY_ERROR',
+        message: 'La referencia enviada (categoría, marca, unidad o relación) no existe.',
+      },
+    });
+  }
+
   if (err.code === 'P2025') {
     return res.status(404).json({
       success: false,

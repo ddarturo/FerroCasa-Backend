@@ -3,7 +3,7 @@ import pedidoModel from '../models/pedido.model.js';
 class PedidoController {
   async create(req, res, next) {
     try {
-      const { items, tipoEntrega, metodoPago, cupon, direccion, ciudad } = req.body;
+      const { items, tipoEntrega, metodoPago, cupon, direccion, ciudad, notas } = req.body;
       const order = await pedidoModel.createOrder({
         cliCiRuc: req.user.cli_ci_ruc,
         items,
@@ -12,6 +12,7 @@ class PedidoController {
         cuponCodigo: cupon,
         direccion,
         ciudad,
+        notas,
       });
 
       return res.status(201).json({

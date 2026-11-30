@@ -158,7 +158,13 @@ class ProductoModel {
         ],
       },
     });
-    return found ? found.cat_codigo : 'HERR';
+    if (!found) {
+      const err = new Error(`La categoría '${clean}' no existe.`);
+      err.status = 400;
+      err.code = 'INVALID_CATEGORY';
+      throw err;
+    }
+    return found.cat_codigo;
   }
 
   async resolveMarca(marInput) {
@@ -172,14 +178,33 @@ class ProductoModel {
         ],
       },
     });
-    return found ? found.mar_codigo : 'FERR';
+    if (!found) {
+      const err = new Error(`La marca '${clean}' no existe.`);
+      err.status = 400;
+      err.code = 'INVALID_MARCA';
+      throw err;
+    }
+    return found.mar_codigo;
+  }
+
+  async resolveUnidad(unmInput) {
+    if (!unmInput) return 'UND';
+    const clean = unmInput.trim().toUpperCase();
+    const found = await prisma.unidad_medida.findUnique({ where: { unm_codigo: clean } });
+    if (!found) {
+      const err = new Error(`La unidad de medida '${clean}' no existe.`);
+      err.status = 400;
+      err.code = 'INVALID_UNIT';
+      throw err;
+    }
+    return found.unm_codigo;
   }
 
   async create(data) {
     const codigo = (data.codigo || `PRD-${Date.now().toString().slice(-6)}`).toUpperCase();
     const catCodigo = await this.resolveCategoria(data.categoria || data.catCodigo);
     const marCodigo = await this.resolveMarca(data.marca || data.marCodigo);
-    const unmCodigo = (data.unmCodigo || 'UND').toUpperCase();
+    const unmCodigo = await this.resolveUnidad(data.unmCodigo);
     const precio = parseFloat(data.precio);
     const stock = parseInt(data.stock, 10);
 

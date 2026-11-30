@@ -76,6 +76,16 @@ class AuthController {
         });
       }
 
+      if (cedula && (await authModel.existsCedulaOrCliente(cedula))) {
+        return res.status(409).json({
+          success: false,
+          error: {
+            code: 'CEDULA_ALREADY_EXISTS',
+            message: 'La cédula o RUC ingresado ya está asociado a otra cuenta.',
+          },
+        });
+      }
+
       const passwordHash = await bcrypt.hash(password, 10);
       const user = await authModel.registerUser({
         username,

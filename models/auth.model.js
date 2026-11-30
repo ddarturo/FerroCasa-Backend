@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import Database from './database/Database.js';
 
 const prisma = Database.getInstance().client;
@@ -51,17 +52,24 @@ class AuthModel {
     });
   }
 
+  async existsCedulaOrCliente(cedula) {
+    if (!cedula || !cedula.trim()) return false;
+    const clean = cedula.trim().toUpperCase();
+    const [existingClient, existingUser] = await Promise.all([
+      prisma.cliente.findUnique({ where: { cli_ci_ruc: clean } }),
+      prisma.usuario.findFirst({ where: { cli_ci_ruc: clean } }),
+    ]);
+    return Boolean(existingClient || existingUser);
+  }
+
   /**
    * Registra un nuevo cliente y cuenta de usuario con rol USER dentro de una transacción
+   * Previene IDOR rechazando cédulas ya asociadas a otro cliente o usuario.
    */
   async registerUser({ username, email, passwordHash, nombre, cedula, telefono, direccion }) {
     const cleanEmail = email.trim().toLowerCase();
     const cleanUsername = username.trim();
-    // Generar cédula única temporal de 10 dígitos si el usuario no la proporcionó en el registro rápido
-    const generatedCedula = (
-      cedula?.trim() ||
-      `17${Date.now().toString().slice(-8)}`
-    ).toUpperCase();
+    const explicitCedula = cedula?.trim() ? cedula.trim().toUpperCase() : null;
 
     return prisma.$transaction(async (tx) => {
       // Asegurar que exista el rol USER
@@ -75,22 +83,45 @@ class AuthModel {
         },
       });
 
-      // Crear o reutilizar cliente
-      let cliente = await tx.cliente.findUnique({ where: { cli_ci_ruc: generatedCedula } });
-      if (!cliente) {
-        cliente = await tx.cliente.create({
-          data: {
-            cli_ci_ruc: generatedCedula,
-            emp_ruc: '1792048592001',
-            ciu_codigo: 'UIO',
-            cli_nombre: (nombre || cleanUsername).trim(),
-            cli_direccion: (direccion || 'Quito, Ecuador').trim(),
-            cli_telefono: (telefono || '0990000000').trim(),
-            cli_correo: cleanEmail,
-            cli_tipo_cliente: 'MINORISTA',
-          },
-        });
+      let targetCedula = explicitCedula;
+      if (targetCedula) {
+        const [dupCli, dupUsr] = await Promise.all([
+          tx.cliente.findUnique({ where: { cli_ci_ruc: targetCedula } }),
+          tx.usuario.findFirst({ where: { cli_ci_ruc: targetCedula } }),
+        ]);
+        if (dupCli || dupUsr) {
+          const err = new Error('La cédula o RUC ingresado ya está asociado a una cuenta registrada.');
+          err.status = 409;
+          err.code = 'CEDULA_ALREADY_EXISTS';
+          throw err;
+        }
+      } else {
+        // Generar identificador sintético libre de colisiones cuando no se proporciona cédula
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const candidate = `17${crypto.randomInt(10000000, 99999999)}`;
+          const exists = await tx.cliente.findUnique({ where: { cli_ci_ruc: candidate } });
+          if (!exists) {
+            targetCedula = candidate;
+            break;
+          }
+        }
+        if (!targetCedula) {
+          throw new Error('No se pudo asignar un identificador único de cliente.');
+        }
       }
+
+      const cliente = await tx.cliente.create({
+        data: {
+          cli_ci_ruc: targetCedula,
+          emp_ruc: '1792048592001',
+          ciu_codigo: 'UIO',
+          cli_nombre: (nombre || cleanUsername).trim(),
+          cli_direccion: (direccion || 'Quito, Ecuador').trim(),
+          cli_telefono: (telefono || '0990000000').trim(),
+          cli_correo: cleanEmail,
+          cli_tipo_cliente: 'MINORISTA',
+        },
+      });
 
       const usuario = await tx.usuario.create({
         data: {

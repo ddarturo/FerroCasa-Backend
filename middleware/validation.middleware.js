@@ -36,7 +36,7 @@ export const validateLogin = [
   body('email')
     .optional()
     .isEmail()
-    .normalizeEmail()
+    .customSanitizer((v) => String(v).trim().toLowerCase())
     .withMessage('Correo electrónico inválido.'),
   body('password')
     .isString()
@@ -60,7 +60,7 @@ export const validateRegister = [
     .withMessage('Username inválido (3-50 caracteres alfanuméricos, _, . o -).'),
   body('email')
     .isEmail()
-    .normalizeEmail()
+    .customSanitizer((v) => String(v).trim().toLowerCase())
     .withMessage('Ingresa un correo electrónico válido.'),
   body('password')
     .isString()
@@ -139,6 +139,22 @@ export const validateProductCreate = [
     .isString()
     .trim()
     .isLength({ min: 2, max: 80 }),
+  body('unmCodigo')
+    .optional()
+    .isString()
+    .trim()
+    .isLength({ min: 1, max: 6 }),
+  body('precioAnterior')
+    .optional({ nullable: true, checkFalsy: true })
+    .isFloat({ gt: 0 })
+    .withMessage('El precio anterior debe ser mayor a 0.'),
+  body('badge')
+    .optional({ nullable: true, checkFalsy: true })
+    .isString()
+    .trim()
+    .toUpperCase()
+    .isIn(['NUEVO', 'BESTSELLER', 'OFERTA', 'GRANEL'])
+    .withMessage('Badge inválido (NUEVO, BESTSELLER, OFERTA o GRANEL).'),
   handleValidationErrors,
 ];
 
@@ -150,14 +166,45 @@ export const validateProductUpdate = [
     .trim()
     .isLength({ min: 3, max: 120 })
     .withMessage('El nombre debe tener entre 3 y 120 caracteres.'),
+  body('descripcion')
+    .optional()
+    .isString()
+    .trim()
+    .isLength({ max: 2000 }),
+  body('descripcionCorta')
+    .optional()
+    .isString()
+    .trim()
+    .isLength({ max: 240 }),
+  body('categoria')
+    .optional()
+    .isString()
+    .trim()
+    .isLength({ min: 2, max: 60 }),
+  body('marca')
+    .optional()
+    .isString()
+    .trim()
+    .isLength({ min: 2, max: 80 }),
   body('precio')
     .optional()
     .isFloat({ gt: 0 })
     .withMessage('El precio debe ser mayor a 0.'),
+  body('precioAnterior')
+    .optional({ nullable: true, checkFalsy: true })
+    .isFloat({ gt: 0 })
+    .withMessage('El precio anterior debe ser mayor a 0.'),
   body('stock')
     .optional()
     .isInt({ min: 0 })
     .withMessage('El stock debe ser mayor o igual a 0.'),
+  body('badge')
+    .optional({ nullable: true, checkFalsy: true })
+    .isString()
+    .trim()
+    .toUpperCase()
+    .isIn(['NUEVO', 'BESTSELLER', 'OFERTA', 'GRANEL'])
+    .withMessage('Badge inválido.'),
   body('imagen')
     .optional({ nullable: true, checkFalsy: true })
     .isURL({ protocols: ['http', 'https'], require_protocol: true })
@@ -170,11 +217,13 @@ export const validateOrderCreate = [
     .isArray({ min: 1 })
     .withMessage('El pedido debe contener al menos un producto en el carrito.'),
   body('items.*.productoId')
+    .isString()
+    .trim()
     .notEmpty()
     .withMessage('Cada ítem debe especificar productoId.'),
   body('items.*.cantidad')
-    .isFloat({ gt: 0 })
-    .withMessage('La cantidad de cada producto debe ser mayor a 0.'),
+    .isFloat({ gt: 0, max: 9999 })
+    .withMessage('La cantidad de cada producto debe ser mayor a 0 y razonable.'),
   body('tipoEntrega')
     .optional()
     .isIn(['DOMICILIO', 'RETIRO_TIENDA'])
@@ -188,10 +237,36 @@ export const validateOrderCreate = [
     .isString()
     .trim()
     .isLength({ max: 20 }),
-  body('direccion')
+  body('ciudad')
     .optional()
     .isString()
     .trim()
-    .isLength({ min: 4, max: 200 }),
+    .isLength({ min: 2, max: 100 })
+    .withMessage('Ciudad de destino inválida.'),
+  body('direccion')
+    .optional({ nullable: true, checkFalsy: true })
+    .isString()
+    .trim()
+    .isLength({ min: 4, max: 200 })
+    .withMessage('La dirección debe tener entre 4 y 200 caracteres.'),
+  body('notas')
+    .optional({ nullable: true, checkFalsy: true })
+    .isString()
+    .trim()
+    .isLength({ max: 250 })
+    .withMessage('Las referencias no pueden superar 250 caracteres.'),
+  handleValidationErrors,
+];
+
+export const validateOrderStatusUpdate = [
+  param('id')
+    .isInt({ min: 1 })
+    .withMessage('El identificador de pedido debe ser un entero positivo.'),
+  body('estadoPedido')
+    .isString()
+    .trim()
+    .toUpperCase()
+    .isIn(['PENDIENTE', 'PAGADO', 'EN_PREPARACION', 'ENVIADO', 'ENTREGADO', 'CANCELADO'])
+    .withMessage('Estado de pedido inválido.'),
   handleValidationErrors,
 ];

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import pedidoController from '../controllers/pedido.controller.js';
 import { verifyJWT, requireRole } from '../middleware/auth.middleware.js';
-import { validateOrderCreate } from '../middleware/validation.middleware.js';
+import { validateOrderCreate, validateOrderStatusUpdate } from '../middleware/validation.middleware.js';
 
 const router = Router();
 
@@ -35,6 +35,7 @@ router.patch(
   '/:id/estado',
   verifyJWT,
   requireRole('admin'),
+  validateOrderStatusUpdate,
   (req, res, next) => pedidoController.updateStatus(req, res, next)
 );
 

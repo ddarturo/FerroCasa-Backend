@@ -1,7 +1,9 @@
 import jwt from 'jsonwebtoken';
 import dotenv from 'dotenv';
+import Database from '../models/database/Database.js';
 
 dotenv.config();
+const prisma = Database.getInstance().client;
 
 const getJwtSecret = () => {
   const secret = process.env.JWT_SECRET;
@@ -14,7 +16,7 @@ const getJwtSecret = () => {
 /**
  * Middleware de autenticación JWT (Authorization: Bearer <token>)
  */
-export const verifyJWT = (req, res, next) => {
+export const verifyJWT = async (req, res, next) => {
   const authHeader = req.headers.authorization || '';
   if (!authHeader.startsWith('Bearer ')) {
     return res.status(401).json({
@@ -39,6 +41,19 @@ export const verifyJWT = (req, res, next) => {
 
   try {
     const decoded = jwt.verify(token, getJwtSecret());
+    const dbUser = await prisma.usuario.findUnique({
+      where: { usr_id: decoded.id },
+      select: { usr_estado: true },
+    });
+    if (!dbUser || dbUser.usr_estado !== 'A') {
+      return res.status(401).json({
+        success: false,
+        error: {
+          code: 'USER_INACTIVE',
+          message: 'La cuenta asociada a este token está deshabilitada o no existe.',
+        },
+      });
+    }
     req.user = decoded;
     next();
   } catch (err) {
