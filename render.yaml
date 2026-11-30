@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: ferrocasa-reto2-api
+    runtime: node
+    plan: free
+    buildCommand: npm install && npx prisma generate
+    startCommand: npx prisma migrate deploy && node prisma/seed.js && npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ferrocasa-reto2-db
+          property: connectionString
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 10000
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 8h
+      - key: CORS_ORIGIN
+        value: https://ddarturo.github.io
+      - key: PAGINATION_DEFAULT_LIMIT
+        value: 9
+      - key: PAGINATION_MAX_LIMIT
+        value: 100
+
+databases:
+  - name: ferrocasa-reto2-db
+    databaseName: ferrocasa_db
+    user: ferrocasa_user
+    plan: free

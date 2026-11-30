@@ -1,0 +1,616 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model bodega {
+  bod_codigo      String         @id(map: "pk_bodega") @db.VarChar(4)
+  suc_codigo      String         @db.VarChar(8)
+  bod_descripcion String         @db.VarChar(100)
+  sucursal        sucursal       @relation(fields: [suc_codigo], references: [suc_codigo], onUpdate: Restrict, map: "fk_bodega_sucursal")
+  kardex          kardex[]
+  lote_entrada    lote_entrada[]
+  prod_bodga      prod_bodga[]
+
+  @@index([suc_codigo], map: "sucursal_bodega_fk")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model cargo {
+  crg_codigo      String     @id(map: "pk_cargo") @db.VarChar(3)
+  crg_descripcion String     @db.VarChar(200)
+  empleado        empleado[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model carrito {
+  crr_id       Int            @id(map: "pk_carrito") @default(autoincrement())
+  cli_ci_ruc   String         @db.VarChar(13)
+  suc_codigo   String         @db.VarChar(8)
+  cup_codigo   String?        @db.VarChar(20)
+  crr_fecha_c  DateTime       @default(now()) @db.Timestamp(6)
+  crr_fecha_a  DateTime       @default(now()) @db.Timestamp(6)
+  crr_estado   String         @default("A") @db.Char(1)
+  cliente      cliente        @relation(fields: [cli_ci_ruc], references: [cli_ci_ruc], onUpdate: Restrict, map: "fk_carrito_cliente")
+  cupon        cupon?         @relation(fields: [cup_codigo], references: [cup_codigo], onUpdate: Restrict, map: "fk_carrito_cupon")
+  sucursal     sucursal       @relation(fields: [suc_codigo], references: [suc_codigo], onUpdate: Restrict, map: "fk_carrito_sucursal")
+  prod_carrito prod_carrito[]
+
+  @@index([cli_ci_ruc], map: "cliente_carrito2_fk")
+  @@index([cup_codigo], map: "cupon_carrito_fk")
+  @@index([suc_codigo], map: "sucursal_carrito_fk")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model categoria {
+  cat_codigo      String     @id(map: "pk_categoria") @db.VarChar(4)
+  cat_nombre      String     @db.VarChar(60)
+  cat_descripcion String     @db.VarChar(150)
+  cat_estado      String     @default("A") @db.Char(1)
+  producto        producto[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model ciudad {
+  ciu_codigo           String              @id(map: "pk_ciudad") @db.VarChar(4)
+  pro_codigo           String              @db.VarChar(2)
+  ciu_nombre           String              @db.VarChar(50)
+  ciu_tiempo_entrega_h Int                 @default(24)
+  provincia            provincia           @relation(fields: [pro_codigo], references: [pro_codigo], onUpdate: Restrict, map: "fk_ciudad_provincia")
+  cliente              cliente[]
+  direccion_cliente    direccion_cliente[]
+  empleado             empleado[]
+  sucursal             sucursal[]
+
+  @@index([pro_codigo], map: "provincia_ciudad_fk")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model cliente {
+  cli_ci_ruc        String              @id(map: "pk_cliente") @db.VarChar(13)
+  emp_ruc           String              @db.VarChar(13)
+  ciu_codigo        String?             @db.VarChar(4)
+  cli_nombre        String              @db.VarChar(100)
+  cli_direccion     String              @db.VarChar(200)
+  cli_telefono      String              @db.VarChar(15)
+  cli_correo        String              @db.VarChar(120)
+  cli_codigo_postal String?             @db.VarChar(10)
+  cli_tipo_cliente  String              @default("MINORISTA") @db.VarChar(20)
+  carrito           carrito[]
+  ciudad            ciudad?             @relation(fields: [ciu_codigo], references: [ciu_codigo], onDelete: Restrict, onUpdate: Restrict, map: "fk_cliente_ciudad")
+  empresa           empresa             @relation(fields: [emp_ruc], references: [emp_ruc], onUpdate: Restrict, map: "fk_cliente_empresa")
+  direccion_cliente direccion_cliente[]
+  factura           factura[]
+  resena_producto   resena_producto[]
+  usuario           usuario[]
+
+  @@index([ciu_codigo], map: "ciudad_cliente_fk")
+  @@index([emp_ruc], map: "empresa_cliente_fk")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model cupon {
+  cup_codigo       String    @id(map: "pk_cupon") @db.VarChar(20)
+  cup_descripcion  String    @db.VarChar(150)
+  cup_porcentaje   Decimal   @db.Decimal(5, 2)
+  cup_monto_minimo Decimal   @default(0.00) @db.Decimal(10, 2)
+  cup_fecha_ini    DateTime  @db.Date
+  cup_fecha_fin    DateTime  @db.Date
+  cup_estado       String    @default("A") @db.Char(1)
+  carrito          carrito[]
+  factura          factura[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model departamento {
+  dpt_codigo      String     @id(map: "pk_departamento") @db.VarChar(4)
+  emp_ruc         String     @db.VarChar(13)
+  dpt_descripcion String     @db.VarChar(200)
+  empresa         empresa    @relation(fields: [emp_ruc], references: [emp_ruc], onUpdate: Restrict, map: "fk_departamento_empresa")
+  empleado        empleado[]
+
+  @@index([emp_ruc], map: "empresa_departamento_fk")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model detalle_factura {
+  fac_numero            Decimal               @db.Decimal(10, 0)
+  prp_codigo            String                @db.VarChar(20)
+  dfa_cantidad          Decimal               @db.Decimal(12, 4)
+  dfa_cantidad_base     Decimal               @db.Decimal(12, 4)
+  dfa_precio_uni        Decimal               @db.Decimal(12, 4)
+  dfa_costo_uni         Decimal?              @db.Decimal(15, 6)
+  dfa_subtotal_linea    Decimal               @default(0.00) @db.Decimal(12, 2)
+  factura               factura               @relation(fields: [fac_numero], references: [fac_numero], onDelete: Cascade, onUpdate: Restrict, map: "fk_detfact_factura")
+  presentacion_producto presentacion_producto @relation(fields: [prp_codigo], references: [prp_codigo], onUpdate: Restrict, map: "fk_detfact_presentacion")
+
+  @@id([fac_numero, prp_codigo], map: "pk_detalle_factura")
+  @@index([fac_numero], map: "factura_detafactu_fk")
+  @@index([prp_codigo], map: "presentacion_detafact_fk")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model direccion_cliente {
+  dir_codigo          Int       @id(map: "pk_direccion_cliente") @default(autoincrement())
+  cli_ci_ruc          String    @db.VarChar(13)
+  ciu_codigo          String    @db.VarChar(4)
+  dir_alias           String    @default("Principal") @db.VarChar(60)
+  dir_calle_principal String    @db.VarChar(200)
+  dir_referencia      String?   @db.VarChar(250)
+  dir_codigo_postal   String?   @db.VarChar(10)
+  dir_es_principal    String    @default("N") @db.Char(1)
+  ciudad              ciudad    @relation(fields: [ciu_codigo], references: [ciu_codigo], onUpdate: Restrict, map: "fk_dircli_ciudad")
+  cliente             cliente   @relation(fields: [cli_ci_ruc], references: [cli_ci_ruc], onDelete: Cascade, onUpdate: Restrict, map: "fk_dircli_cliente")
+  factura             factura[]
+
+  @@index([ciu_codigo], map: "ciudad_direccion_fk")
+  @@index([cli_ci_ruc], map: "cliente_direccion_fk")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model empleado {
+  ple_cedula    String         @id(map: "pk_empleado") @db.VarChar(10)
+  emp_ruc       String         @db.VarChar(13)
+  suc_codigo    String         @db.VarChar(8)
+  ciu_codigo    String?        @db.VarChar(4)
+  crg_codigo    String         @db.VarChar(3)
+  dpt_codigo    String         @db.VarChar(4)
+  ple_codigo    String         @db.VarChar(12)
+  ple_nombre    String         @db.VarChar(100)
+  ple_direccion String         @db.VarChar(200)
+  ple_telefono  String         @db.VarChar(15)
+  ple_correo    String         @db.VarChar(120)
+  ple_sueldo    Decimal        @db.Decimal(10, 4)
+  ple_estado    String         @default("A") @db.Char(1)
+  cargo         cargo          @relation(fields: [crg_codigo], references: [crg_codigo], onUpdate: Restrict, map: "fk_empleado_cargo")
+  ciudad        ciudad?        @relation(fields: [ciu_codigo], references: [ciu_codigo], onDelete: Restrict, onUpdate: Restrict, map: "fk_empleado_ciudad")
+  departamento  departamento   @relation(fields: [dpt_codigo], references: [dpt_codigo], onUpdate: Restrict, map: "fk_empleado_departamento")
+  empresa       empresa        @relation(fields: [emp_ruc], references: [emp_ruc], onUpdate: Restrict, map: "fk_empleado_empresa")
+  sucursal      sucursal       @relation(fields: [suc_codigo], references: [suc_codigo], onUpdate: Restrict, map: "fk_empleado_sucursal")
+  factura       factura[]
+  orden_compra  orden_compra[]
+  usuario       usuario[]
+
+  @@index([crg_codigo], map: "cargo_empleado_fk")
+  @@index([ciu_codigo], map: "ciuda_empleado_fk")
+  @@index([dpt_codigo], map: "departam_empleado_fk")
+  @@index([emp_ruc], map: "empresa_empleado_fk")
+  @@index([suc_codigo], map: "sucursal_empleado_fk")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model empresa {
+  emp_ruc                 String         @id(map: "pk_empresa") @db.VarChar(13)
+  emp_descripcion         String         @db.VarChar(100)
+  emp_direccion           String         @db.VarChar(200)
+  emp_telefono            String         @db.VarChar(15)
+  emp_correo              String         @db.VarChar(120)
+  emp_representante       String         @db.VarChar(60)
+  emp_iva                 Decimal        @db.Decimal(10, 4)
+  emp_prc_utilidad        Decimal        @db.Decimal(10, 4)
+  emp_costo_envio_base    Decimal        @default(5.00) @db.Decimal(10, 2)
+  emp_umbral_envio_gratis Decimal        @default(50.00) @db.Decimal(10, 2)
+  emp_codigo_sri          String         @db.VarChar(20)
+  cliente                 cliente[]
+  departamento            departamento[]
+  empleado                empleado[]
+  sucursal                sucursal[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model especificacion_producto {
+  esp_id       Int      @id(map: "pk_especificacion_producto") @default(autoincrement())
+  prd_codigo   String   @db.VarChar(13)
+  esp_etiqueta String   @db.VarChar(80)
+  esp_valor    String   @db.VarChar(150)
+  producto     producto @relation(fields: [prd_codigo], references: [prd_codigo], onDelete: Cascade, onUpdate: Restrict, map: "fk_espprod_producto")
+
+  @@index([prd_codigo], map: "producto_especificacion_fk")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model factura {
+  fac_numero        Decimal            @id(map: "pk_factura") @db.Decimal(10, 0)
+  suc_codigo        String             @db.VarChar(8)
+  ple_cedula        String?            @db.VarChar(10)
+  cli_ci_ruc        String             @db.VarChar(13)
+  dir_codigo        Int?
+  cup_codigo        String?            @db.VarChar(20)
+  fac_fecha         DateTime           @default(now()) @db.Timestamp(6)
+  fac_tipo_entrega  String             @default("DOMICILIO") @db.VarChar(20)
+  fac_metodo_pago   String             @default("TARJETA") @db.VarChar(20)
+  fac_subtotal      Decimal            @default(0.00) @db.Decimal(12, 2)
+  fac_descuento     Decimal            @default(0.00) @db.Decimal(12, 2)
+  fac_iva           Decimal            @default(0.00) @db.Decimal(12, 2)
+  fac_costo_envio   Decimal            @default(0.00) @db.Decimal(10, 2)
+  fac_total         Decimal            @default(0.00) @db.Decimal(12, 2)
+  fac_estado_pedido String             @default("PENDIENTE") @db.VarChar(20)
+  fac_estado        String             @default("V") @db.Char(1)
+  detalle_factura   detalle_factura[]
+  cliente           cliente            @relation(fields: [cli_ci_ruc], references: [cli_ci_ruc], onUpdate: Restrict, map: "fk_factura_cliente")
+  cupon             cupon?             @relation(fields: [cup_codigo], references: [cup_codigo], onDelete: Restrict, onUpdate: Restrict, map: "fk_factura_cupon")
+  direccion_cliente direccion_cliente? @relation(fields: [dir_codigo], references: [dir_codigo], onDelete: Restrict, onUpdate: Restrict, map: "fk_factura_direccion")
+  empleado          empleado?          @relation(fields: [ple_cedula], references: [ple_cedula], onDelete: Restrict, onUpdate: Restrict, map: "fk_factura_empleado")
+  sucursal          sucursal           @relation(fields: [suc_codigo], references: [suc_codigo], onUpdate: Restrict, map: "fk_factura_sucursal")
+  kardex            kardex[]
+
+  @@index([cli_ci_ruc], map: "cliente_factura_fk")
+  @@index([cup_codigo], map: "cupon_factura_fk")
+  @@index([dir_codigo], map: "direccion_factura_fk")
+  @@index([ple_cedula], map: "empleado_factura_fk")
+  @@index([suc_codigo], map: "sucursal_factura_fk")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model kardex {
+  krd_numero    Decimal       @id(map: "pk_kardex") @db.Decimal(10, 0)
+  bod_codigo    String        @db.VarChar(4)
+  prd_codigo    String        @db.VarChar(13)
+  lot_numero    Decimal?      @db.Decimal(12, 0)
+  unm_codigo    String        @db.VarChar(6)
+  trn_codigo    String        @db.VarChar(4)
+  fac_numero    Decimal?      @db.Decimal(10, 0)
+  krd_fecha     DateTime      @default(now()) @db.Timestamp(6)
+  krd_cantidad  Decimal       @db.Decimal(12, 4)
+  krd_costo     Decimal?      @db.Decimal(15, 6)
+  bodega        bodega        @relation(fields: [bod_codigo], references: [bod_codigo], onUpdate: Restrict, map: "fk_kardex_bodega")
+  factura       factura?      @relation(fields: [fac_numero], references: [fac_numero], onDelete: Restrict, onUpdate: Restrict, map: "fk_kardex_factura")
+  lote_entrada  lote_entrada? @relation(fields: [lot_numero], references: [lot_numero], onDelete: Restrict, onUpdate: Restrict, map: "fk_kardex_lote")
+  producto      producto      @relation(fields: [prd_codigo], references: [prd_codigo], onUpdate: Restrict, map: "fk_kardex_producto")
+  transaccion   transaccion   @relation(fields: [trn_codigo], references: [trn_codigo], onUpdate: Restrict, map: "fk_kardex_transaccion")
+  unidad_medida unidad_medida @relation(fields: [unm_codigo], references: [unm_codigo], onUpdate: Restrict, map: "fk_kardex_unidmed")
+
+  @@index([bod_codigo], map: "bodega_kardex_fk")
+  @@index([fac_numero], map: "factura_kardex_fk")
+  @@index([lot_numero], map: "loteentra_kardex_fk")
+  @@index([prd_codigo], map: "producto_kardex_fk")
+  @@index([trn_codigo], map: "transaccion_kardex_fk")
+  @@index([unm_codigo], map: "unidamedi_kardex_fk")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model lote_entrada {
+  lot_numero        Decimal      @id(map: "pk_lote_entrada") @db.Decimal(12, 0)
+  bod_codigo        String       @db.VarChar(4)
+  orc_numero        Decimal      @db.Decimal(10, 0)
+  prd_codigo        String       @db.VarChar(13)
+  lot_fecha_ingreso DateTime     @db.Date
+  lot_cantidad      Decimal      @db.Decimal(12, 4)
+  lot_costo_unit    Decimal      @db.Decimal(15, 6)
+  lot_saldo         Decimal      @db.Decimal(12, 4)
+  kardex            kardex[]
+  bodega            bodega       @relation(fields: [bod_codigo], references: [bod_codigo], onUpdate: Restrict, map: "fk_lote_bodega")
+  orden_compra      orden_compra @relation(fields: [orc_numero], references: [orc_numero], onUpdate: Restrict, map: "fk_lote_ordcomp")
+  producto          producto     @relation(fields: [prd_codigo], references: [prd_codigo], onUpdate: Restrict, map: "fk_lote_producto")
+
+  @@index([bod_codigo], map: "bodega_lot_entra_fk")
+  @@index([orc_numero], map: "ord_comp_lote_entra_fk")
+  @@index([prd_codigo], map: "producto_loteentra_fk")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model marca {
+  mar_codigo         String     @id(map: "pk_marca") @db.VarChar(6)
+  mar_nombre         String     @db.VarChar(80)
+  mar_garantia_meses Int        @default(12)
+  mar_estado         String     @default("A") @db.Char(1)
+  producto           producto[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model orden_compra {
+  orc_numero        Decimal            @id(map: "pk_orden_compra") @db.Decimal(10, 0)
+  prv_ci_ruc        String             @db.VarChar(13)
+  ple_cedula        String             @db.VarChar(10)
+  orc_fecha_com     DateTime           @db.Date
+  orc_fecha_entrega DateTime           @db.Date
+  orc_estado        String             @db.Char(1)
+  orc_monto         Decimal            @db.Decimal(12, 2)
+  lote_entrada      lote_entrada[]
+  empleado          empleado           @relation(fields: [ple_cedula], references: [ple_cedula], onUpdate: Restrict, map: "fk_ordcomp_empleado")
+  proveedor         proveedor          @relation(fields: [prv_ci_ruc], references: [prv_ci_ruc], onUpdate: Restrict, map: "fk_ordcomp_proveedor")
+  prod_ordencompra  prod_ordencompra[]
+
+  @@index([ple_cedula], map: "empleado_ordecomp_fk")
+  @@index([prv_ci_ruc], map: "proveedor_ordencomp_fk")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model presentacion_producto {
+  prp_codigo            String            @id(map: "pk_presentacion_producto") @db.VarChar(20)
+  prd_codigo            String            @db.VarChar(13)
+  unm_codigo            String            @db.VarChar(6)
+  prp_descripcion       String            @db.VarChar(100)
+  prp_factor_conversion Decimal           @db.Decimal(12, 6)
+  prp_precio_venta      Decimal           @db.Decimal(12, 4)
+  prp_precio_anterior   Decimal?          @db.Decimal(12, 4)
+  prp_permite_fraccion  String            @default("N") @db.Char(1)
+  prp_venta_minima      Decimal           @default(1) @db.Decimal(12, 4)
+  prp_codigo_barra      String?           @db.VarChar(20)
+  prp_estado            String            @default("A") @db.Char(1)
+  detalle_factura       detalle_factura[]
+  producto              producto          @relation(fields: [prd_codigo], references: [prd_codigo], onUpdate: Restrict, map: "fk_presprod_producto")
+  unidad_medida         unidad_medida     @relation(fields: [unm_codigo], references: [unm_codigo], onUpdate: Restrict, map: "fk_presprod_unidmed")
+  prod_carrito          prod_carrito[]
+
+  @@index([prd_codigo], map: "producto_presentacion_fk")
+  @@index([unm_codigo], map: "unidamedi_presentacion_fk")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model prod_bodga {
+  prd_codigo            String   @db.VarChar(13)
+  bod_codigo            String   @db.VarChar(4)
+  prb_existencia        Decimal  @default(0) @db.Decimal(12, 4)
+  prb_ubicacion_pasillo String?  @db.VarChar(30)
+  bodega                bodega   @relation(fields: [bod_codigo], references: [bod_codigo], onUpdate: Restrict, map: "fk_prodbod_bodega")
+  producto              producto @relation(fields: [prd_codigo], references: [prd_codigo], onUpdate: Restrict, map: "fk_prodbod_producto")
+
+  @@id([prd_codigo, bod_codigo], map: "pk_prod_bodga")
+  @@index([bod_codigo], map: "bodega_producbode_fk")
+  @@index([prd_codigo], map: "producto_prodbode_fk")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model prod_carrito {
+  crr_id                Int
+  prp_codigo            String                @db.VarChar(20)
+  pca_cantidad          Decimal               @db.Decimal(12, 4)
+  pca_cantidad_base     Decimal               @db.Decimal(12, 4)
+  carrito               carrito               @relation(fields: [crr_id], references: [crr_id], onDelete: Cascade, onUpdate: Restrict, map: "fk_prodcar_carrito")
+  presentacion_producto presentacion_producto @relation(fields: [prp_codigo], references: [prp_codigo], onUpdate: Restrict, map: "fk_prodcar_presentacion")
+
+  @@id([crr_id, prp_codigo], map: "pk_prod_carrito")
+  @@index([crr_id], map: "carrito_prodcarrito_fk")
+  @@index([prp_codigo], map: "presentacion_prodcarr_fk")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model prod_ordencompra {
+  prd_codigo   String       @db.VarChar(13)
+  orc_numero   Decimal      @db.Decimal(10, 0)
+  por_cantidad Decimal      @db.Decimal(12, 4)
+  orden_compra orden_compra @relation(fields: [orc_numero], references: [orc_numero], onDelete: Cascade, onUpdate: Restrict, map: "fk_prodorc_ordcomp")
+  producto     producto     @relation(fields: [prd_codigo], references: [prd_codigo], onUpdate: Restrict, map: "fk_prodorc_producto")
+
+  @@id([prd_codigo, orc_numero], map: "pk_prod_ordencompra")
+  @@index([orc_numero], map: "ordencomp_prodordcom_fk")
+  @@index([prd_codigo], map: "producto_prodordecom_fk")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model producto {
+  prd_codigo              String                    @id(map: "pk_producto") @db.VarChar(13)
+  unm_codigo              String                    @db.VarChar(6)
+  cat_codigo              String                    @db.VarChar(4)
+  mar_codigo              String                    @db.VarChar(6)
+  prd_codigo_barra        String?                   @db.VarChar(20)
+  prd_nombre              String                    @db.VarChar(120)
+  prd_desc_corta          String?                   @db.VarChar(250)
+  prd_descripcion         String
+  prd_imagen_url          String?                   @db.VarChar(300)
+  prd_badge               String?                   @db.VarChar(20)
+  prd_precio_compra       Decimal                   @db.Decimal(12, 4)
+  prd_precio_venta        Decimal                   @db.Decimal(12, 4)
+  prd_precio_ven_ant      Decimal?                  @db.Decimal(12, 4)
+  prd_paga_iva            String                    @default("S") @db.Char(1)
+  prd_es_granel           String                    @default("N") @db.Char(1)
+  prd_es_peligroso        String                    @default("N") @db.Char(1)
+  prd_stock_min           Decimal                   @default(0) @db.Decimal(12, 4)
+  prd_metodo_valora       String?                   @default("P") @db.VarChar(1)
+  prd_calificacion        Decimal                   @default(0.00) @db.Decimal(3, 2)
+  prd_estado              String                    @default("A") @db.Char(1)
+  especificacion_producto especificacion_producto[]
+  kardex                  kardex[]
+  lote_entrada            lote_entrada[]
+  presentacion_producto   presentacion_producto[]
+  prod_bodga              prod_bodga[]
+  prod_ordencompra        prod_ordencompra[]
+  categoria               categoria                 @relation(fields: [cat_codigo], references: [cat_codigo], onUpdate: Restrict, map: "fk_producto_categoria")
+  marca                   marca                     @relation(fields: [mar_codigo], references: [mar_codigo], onUpdate: Restrict, map: "fk_producto_marca")
+  unidad_medida           unidad_medida             @relation(fields: [unm_codigo], references: [unm_codigo], onUpdate: Restrict, map: "fk_producto_unidmed")
+  promo_prod              promo_prod[]
+  prove_prod              prove_prod[]
+  resena_producto         resena_producto[]
+
+  @@index([cat_codigo], map: "categoria_producto_fk")
+  @@index([mar_codigo], map: "marca_producto_fk")
+  @@index([unm_codigo], map: "unidamedi_producto_fk")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model promo_prod {
+  prd_codigo String    @db.VarChar(13)
+  prm_numero Decimal   @db.Decimal(10, 0)
+  producto   producto  @relation(fields: [prd_codigo], references: [prd_codigo], onDelete: Cascade, onUpdate: Restrict, map: "fk_promoprod_producto")
+  promocion  promocion @relation(fields: [prm_numero], references: [prm_numero], onDelete: Cascade, onUpdate: Restrict, map: "fk_promoprod_promocion")
+
+  @@id([prd_codigo, prm_numero], map: "pk_promo_prod")
+  @@index([prd_codigo], map: "producto_prodpromo_fk")
+  @@index([prm_numero], map: "promocion_prodpromo_fk")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model promocion {
+  prm_numero      Decimal      @id(map: "pk_promocion") @db.Decimal(10, 0)
+  prm_descripcion String       @db.VarChar(150)
+  prm_fecha_ini   DateTime     @db.Date
+  prm_fecha_fin   DateTime     @db.Date
+  prm_detalle     String       @db.VarChar(200)
+  prm_porcentaje  Decimal      @db.Decimal(5, 2)
+  promo_prod      promo_prod[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model prove_prod {
+  prd_codigo String    @db.VarChar(13)
+  prv_ci_ruc String    @db.VarChar(13)
+  producto   producto  @relation(fields: [prd_codigo], references: [prd_codigo], onUpdate: Restrict, map: "fk_proveprod_producto")
+  proveedor  proveedor @relation(fields: [prv_ci_ruc], references: [prv_ci_ruc], onUpdate: Restrict, map: "fk_proveprod_proveedor")
+
+  @@id([prd_codigo, prv_ci_ruc], map: "pk_prove_prod")
+  @@index([prd_codigo], map: "producto_prodprovee_fk")
+  @@index([prv_ci_ruc], map: "proveedor_prodprovee_fk")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model proveedor {
+  prv_ci_ruc       String         @id(map: "pk_proveedor") @db.VarChar(13)
+  prv_nombre       String         @db.VarChar(100)
+  prv_direccion    String         @db.VarChar(200)
+  prv_telefono     String         @db.VarChar(15)
+  prv_correo       String         @db.VarChar(120)
+  prv_contacto     String         @db.VarChar(100)
+  prv_dias_entrega Int
+  orden_compra     orden_compra[]
+  prove_prod       prove_prod[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model provincia {
+  pro_codigo      String   @id(map: "pk_provincia") @db.VarChar(2)
+  pro_descripcion String   @db.VarChar(100)
+  ciudad          ciudad[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model resena_producto {
+  res_id           Int      @id(map: "pk_resena_producto") @default(autoincrement())
+  prd_codigo       String   @db.VarChar(13)
+  cli_ci_ruc       String   @db.VarChar(13)
+  res_calificacion Int
+  res_comentario   String?  @db.VarChar(500)
+  res_fecha        DateTime @default(now()) @db.Timestamp(6)
+  cliente          cliente  @relation(fields: [cli_ci_ruc], references: [cli_ci_ruc], onUpdate: Restrict, map: "fk_resena_cliente")
+  producto         producto @relation(fields: [prd_codigo], references: [prd_codigo], onDelete: Cascade, onUpdate: Restrict, map: "fk_resena_producto")
+
+  @@index([cli_ci_ruc], map: "cliente_resena_fk")
+  @@index([prd_codigo], map: "producto_resena_fk")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model rol {
+  rol_codigo      String        @id(map: "pk_rol") @db.VarChar(20)
+  rol_nombre      String        @db.VarChar(60)
+  rol_descripcion String        @db.VarChar(200)
+  rol_estado      String        @default("A") @db.Char(1)
+  usuario_rol     usuario_rol[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model sucursal {
+  suc_codigo         String     @id(map: "pk_sucursal") @db.VarChar(8)
+  emp_ruc            String     @db.VarChar(13)
+  ciu_codigo         String     @db.VarChar(4)
+  suc_descripcion    String     @db.VarChar(100)
+  suc_direccion      String     @db.VarChar(200)
+  suc_telefono       String     @db.VarChar(15)
+  suc_correo         String     @db.VarChar(120)
+  suc_responsable    String     @db.VarChar(80)
+  suc_horario        String?    @db.VarChar(120)
+  suc_codigo_sri     String     @db.VarChar(20)
+  suc_numfacini      String     @db.VarChar(17)
+  suc_permite_retiro String     @default("S") @db.Char(1)
+  bodega             bodega[]
+  carrito            carrito[]
+  empleado           empleado[]
+  factura            factura[]
+  ciudad             ciudad     @relation(fields: [ciu_codigo], references: [ciu_codigo], onUpdate: Restrict, map: "fk_sucursal_ciudad")
+  empresa            empresa    @relation(fields: [emp_ruc], references: [emp_ruc], onUpdate: Restrict, map: "fk_sucursal_empresa")
+
+  @@index([ciu_codigo], map: "ciudad_sucursal_fk")
+  @@index([emp_ruc], map: "empresa_sucursal_fk")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model transaccion {
+  trn_codigo      String   @id(map: "pk_transaccion") @db.VarChar(4)
+  trn_descripcion String   @db.VarChar(120)
+  trn_tipo        String   @db.Char(1)
+  kardex          kardex[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model unidad_medida {
+  unm_codigo            String                  @id(map: "pk_unidad_medida") @db.VarChar(6)
+  unm_descripcion       String                  @db.VarChar(100)
+  unm_abreviatura       String                  @db.VarChar(10)
+  unm_magnitud          String                  @default("UNIDAD") @db.VarChar(20)
+  unm_permite_decimal   String                  @default("N") @db.Char(1)
+  kardex                kardex[]
+  presentacion_producto presentacion_producto[]
+  producto              producto[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model usuario {
+  usr_id             Int           @id(map: "pk_usuario") @default(autoincrement())
+  usr_username       String        @unique(map: "uq_usuario_username") @db.VarChar(50)
+  usr_correo         String        @unique(map: "uq_usuario_correo") @db.VarChar(120)
+  usr_password_hash  String        @db.VarChar(255)
+  cli_ci_ruc         String?       @db.VarChar(13)
+  ple_cedula         String?       @db.VarChar(10)
+  usr_estado         String        @default("A") @db.Char(1)
+  usr_fecha_creacion DateTime      @default(now()) @db.Timestamp(6)
+  usr_ultimo_acceso  DateTime?     @db.Timestamp(6)
+  cliente            cliente?      @relation(fields: [cli_ci_ruc], references: [cli_ci_ruc], onDelete: Restrict, onUpdate: Restrict, map: "fk_usuario_cliente")
+  empleado           empleado?     @relation(fields: [ple_cedula], references: [ple_cedula], onDelete: Restrict, onUpdate: Restrict, map: "fk_usuario_empleado")
+  usuario_rol        usuario_rol[]
+
+  @@index([cli_ci_ruc], map: "cliente_usuario_fk")
+  @@index([ple_cedula], map: "empleado_usuario_fk")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model usuario_rol {
+  usr_id               Int
+  rol_codigo           String   @db.VarChar(20)
+  uro_fecha_asignacion DateTime @default(now()) @db.Timestamp(6)
+  uro_estado           String   @default("A") @db.Char(1)
+  rol                  rol      @relation(fields: [rol_codigo], references: [rol_codigo], onUpdate: Restrict, map: "fk_usurol_rol")
+  usuario              usuario  @relation(fields: [usr_id], references: [usr_id], onDelete: Cascade, onUpdate: Restrict, map: "fk_usurol_usuario")
+
+  @@id([usr_id, rol_codigo], map: "pk_usuario_rol")
+  @@index([rol_codigo], map: "rol_usurol_fk")
+  @@index([usr_id], map: "usuario_usurol_fk")
+}
