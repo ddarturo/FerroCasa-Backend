@@ -193,19 +193,108 @@ function build100Products() {
   return list;
 }
 
-async function main() {
-  const forceSeed = process.argv.includes('--force') || process.env.FORCE_SEED === 'true';
-  if (!forceSeed) {
-    const existingProducts = await prisma.producto.count();
-    if (existingProducts > 0) {
-      console.log(`✅ Base de datos ya inicializada (${existingProducts} productos). Seed omitido para preservar datos.`);
-      return;
-    }
-  }
+const BASE_PROVINCIAS = [
+  { pro_codigo: 'PI', pro_descripcion: 'Pichincha' },
+  { pro_codigo: 'GU', pro_descripcion: 'Guayas' },
+  { pro_codigo: 'AZ', pro_descripcion: 'Azuay' },
+  { pro_codigo: 'TU', pro_descripcion: 'Tungurahua' },
+];
 
-  console.log('🌱 Iniciando seed de FerroCasa S.A. (100 productos + roles + datos base)...');
+const BASE_CIUDADES = [
+  { ciu_codigo: 'UIO', pro_codigo: 'PI', ciu_nombre: 'Quito, Pichincha', ciu_tiempo_entrega_h: 24 },
+  { ciu_codigo: 'GYE', pro_codigo: 'GU', ciu_nombre: 'Guayaquil, Guayas', ciu_tiempo_entrega_h: 24 },
+  { ciu_codigo: 'CUE', pro_codigo: 'AZ', ciu_nombre: 'Cuenca, Azuay', ciu_tiempo_entrega_h: 48 },
+  { ciu_codigo: 'AMB', pro_codigo: 'TU', ciu_nombre: 'Ambato, Tungurahua', ciu_tiempo_entrega_h: 24 },
+];
 
-  // 1. Empresa
+const BASE_SUCURSALES = [
+  {
+    suc_codigo: 'SUC-UIO1',
+    emp_ruc: '1792048592001',
+    ciu_codigo: 'UIO',
+    suc_descripcion: 'Matriz Quito Norte',
+    suc_direccion: 'Av. Galo Plaza Lasso N54-210',
+    suc_telefono: '022998800',
+    suc_correo: 'matriz@ferrocasa.com.ec',
+    suc_responsable: 'Diego Arturo',
+    suc_horario: 'Lun-Sáb 08:00 - 19:00',
+    suc_codigo_sri: '001-001',
+    suc_numfacini: '001-001-000000001',
+    suc_permite_retiro: 'S',
+  },
+  {
+    suc_codigo: 'SUC-UIO2',
+    emp_ruc: '1792048592001',
+    ciu_codigo: 'UIO',
+    suc_descripcion: 'Sucursal Quito Sur',
+    suc_direccion: 'Av. Pedro Vicente Maldonado y Morán Valverde',
+    suc_telefono: '022673310',
+    suc_correo: 'quitosur@ferrocasa.com.ec',
+    suc_responsable: 'Andrés Salazar',
+    suc_horario: 'Lun-Sáb 08:00 - 18:00',
+    suc_codigo_sri: '001-002',
+    suc_numfacini: '001-002-000000001',
+    suc_permite_retiro: 'S',
+  },
+  {
+    suc_codigo: 'SUC-GYE1',
+    emp_ruc: '1792048592001',
+    ciu_codigo: 'GYE',
+    suc_descripcion: 'Sucursal Guayaquil Centro',
+    suc_direccion: 'Av. 9 de Octubre 1420 y Boyacá',
+    suc_telefono: '042514490',
+    suc_correo: 'guayaquil@ferrocasa.com.ec',
+    suc_responsable: 'Valeria Vera',
+    suc_horario: 'Lun-Sáb 08:30 - 18:30',
+    suc_codigo_sri: '002-001',
+    suc_numfacini: '002-001-000000001',
+    suc_permite_retiro: 'S',
+  },
+  {
+    suc_codigo: 'SUC-GYE2',
+    emp_ruc: '1792048592001',
+    ciu_codigo: 'GYE',
+    suc_descripcion: 'Guayaquil Vía a la Costa',
+    suc_direccion: 'Km 12.5 Vía a la Costa, C.C. Blue Coast',
+    suc_telefono: '042879920',
+    suc_correo: 'viacosta@ferrocasa.com.ec',
+    suc_responsable: 'Ricardo Morales',
+    suc_horario: 'Lun-Sáb 09:00 - 19:00',
+    suc_codigo_sri: '002-002',
+    suc_numfacini: '002-002-000000001',
+    suc_permite_retiro: 'S',
+  },
+  {
+    suc_codigo: 'SUC-CUE1',
+    emp_ruc: '1792048592001',
+    ciu_codigo: 'CUE',
+    suc_descripcion: 'Sucursal Cuenca España',
+    suc_direccion: 'Av. España y Huayna Cápac N3-45',
+    suc_telefono: '072831100',
+    suc_correo: 'cuenca@ferrocasa.com.ec',
+    suc_responsable: 'Sofía Cordero',
+    suc_horario: 'Lun-Sáb 08:00 - 18:00',
+    suc_codigo_sri: '003-001',
+    suc_numfacini: '003-001-000000001',
+    suc_permite_retiro: 'S',
+  },
+  {
+    suc_codigo: 'SUC-AMB1',
+    emp_ruc: '1792048592001',
+    ciu_codigo: 'AMB',
+    suc_descripcion: 'Sucursal Ambato',
+    suc_direccion: 'Av. Cevallos y Espejo N12-88',
+    suc_telefono: '032425500',
+    suc_correo: 'ambato@ferrocasa.com.ec',
+    suc_responsable: 'Mateo Paredes',
+    suc_horario: 'Lun-Sáb 08:30 - 18:00',
+    suc_codigo_sri: '004-001',
+    suc_numfacini: '004-001-000000001',
+    suc_permite_retiro: 'S',
+  },
+];
+
+async function ensureGeoAndSucursales() {
   await prisma.empresa.upsert({
     where: { emp_ruc: '1792048592001' },
     update: {},
@@ -224,44 +313,32 @@ async function main() {
     },
   });
 
-  // 2. Provincias y Ciudades
-  for (const p of [
-    { pro_codigo: 'PI', pro_descripcion: 'Pichincha' },
-    { pro_codigo: 'GU', pro_descripcion: 'Guayas' },
-    { pro_codigo: 'AZ', pro_descripcion: 'Azuay' },
-    { pro_codigo: 'TU', pro_descripcion: 'Tungurahua' },
-  ]) {
+  for (const p of BASE_PROVINCIAS) {
     await prisma.provincia.upsert({ where: { pro_codigo: p.pro_codigo }, update: {}, create: p });
   }
-
-  for (const c of [
-    { ciu_codigo: 'UIO', pro_codigo: 'PI', ciu_nombre: 'Quito, Pichincha', ciu_tiempo_entrega_h: 24 },
-    { ciu_codigo: 'GYE', pro_codigo: 'GU', ciu_nombre: 'Guayaquil, Guayas', ciu_tiempo_entrega_h: 24 },
-    { ciu_codigo: 'CUE', pro_codigo: 'AZ', ciu_nombre: 'Cuenca, Azuay', ciu_tiempo_entrega_h: 48 },
-    { ciu_codigo: 'AMB', pro_codigo: 'TU', ciu_nombre: 'Ambato, Tungurahua', ciu_tiempo_entrega_h: 24 },
-  ]) {
+  for (const c of BASE_CIUDADES) {
     await prisma.ciudad.upsert({ where: { ciu_codigo: c.ciu_codigo }, update: {}, create: c });
   }
+  for (const s of BASE_SUCURSALES) {
+    await prisma.sucursal.upsert({ where: { suc_codigo: s.suc_codigo }, update: {}, create: s });
+  }
+}
 
-  // 3. Sucursal y Bodega
-  await prisma.sucursal.upsert({
-    where: { suc_codigo: 'SUC-UIO1' },
-    update: {},
-    create: {
-      suc_codigo: 'SUC-UIO1',
-      emp_ruc: '1792048592001',
-      ciu_codigo: 'UIO',
-      suc_descripcion: 'Matriz Quito Norte',
-      suc_direccion: 'Av. Galo Plaza Lasso N54-210',
-      suc_telefono: '022998800',
-      suc_correo: 'matriz@ferrocasa.com.ec',
-      suc_responsable: 'Diego Arturo',
-      suc_horario: 'Lun-Sáb 08:00 - 19:00',
-      suc_codigo_sri: '001-001',
-      suc_numfacini: '001-001-000000001',
-      suc_permite_retiro: 'S',
-    },
-  });
+async function main() {
+  const forceSeed = process.argv.includes('--force') || process.env.FORCE_SEED === 'true';
+  await ensureGeoAndSucursales();
+
+  if (!forceSeed) {
+    const existingProducts = await prisma.producto.count();
+    if (existingProducts > 0) {
+      console.log(`✅ Base de datos ya inicializada (${existingProducts} productos). Seed omitido para preservar datos.`);
+      return;
+    }
+  }
+
+  console.log('🌱 Iniciando seed de FerroCasa S.A. (100 productos + roles + datos base)...');
+
+  // 3. Bodega Central (las provincias, ciudades y 6 sucursales ya están garantizadas por ensureGeoAndSucursales)
 
   await prisma.bodega.upsert({
     where: { bod_codigo: 'BOD1' },

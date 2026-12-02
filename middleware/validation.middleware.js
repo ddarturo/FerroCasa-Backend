@@ -243,6 +243,12 @@ export const validateOrderCreate = [
     .trim()
     .isLength({ min: 2, max: 100 })
     .withMessage('Ciudad de destino inválida.'),
+  body('sucursalCodigo')
+    .optional({ nullable: true, checkFalsy: true })
+    .isString()
+    .trim()
+    .isLength({ min: 2, max: 8 })
+    .withMessage('Código de sucursal inválido.'),
   body('direccion')
     .optional({ nullable: true, checkFalsy: true })
     .isString()

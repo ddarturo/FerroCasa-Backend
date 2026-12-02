@@ -19,6 +19,8 @@ class PedidoModel {
       referencia: fac.direccion_cliente?.dir_referencia || '',
       },
       sucursal: fac.sucursal?.suc_descripcion || fac.suc_codigo,
+      sucursalCodigo: fac.suc_codigo,
+      sucursalDireccion: fac.sucursal?.suc_direccion || '',
       tipoEntrega: fac.fac_tipo_entrega,
       metodoPago: fac.fac_metodo_pago,
       cupon: fac.cup_codigo || null,
@@ -72,6 +74,7 @@ class PedidoModel {
     direccion = null,
     ciudad = 'Quito, Pichincha',
     notas = null,
+    sucursalCodigo = null,
   }) {
     if (!cliCiRuc) {
       const err = new Error('El usuario autenticado no tiene un perfil de cliente asociado.');
@@ -256,7 +259,28 @@ class PedidoModel {
         dirCodigo = newDir.dir_codigo;
       }
 
-      // 5. Generar siguiente número secuencial de factura mediante secuencia PostgreSQL
+      // 5. Resolver sucursal de despacho o retiro en tienda y generar número de factura
+      let resolvedSucCodigo = 'SUC-UIO1';
+      if (sucursalCodigo && String(sucursalCodigo).trim()) {
+        const cleanSuc = String(sucursalCodigo).trim().toUpperCase();
+        const foundSuc = await tx.sucursal.findUnique({ where: { suc_codigo: cleanSuc } });
+        if (foundSuc) {
+          resolvedSucCodigo = foundSuc.suc_codigo;
+        }
+      } else if (ciudad) {
+        const cityFirst = String(ciudad).split(',')[0].trim();
+        if (cityFirst) {
+          const matchedSuc = await tx.sucursal.findFirst({
+            where: {
+              suc_permite_retiro: 'S',
+              ciudad: { ciu_nombre: { contains: cityFirst, mode: 'insensitive' } },
+            },
+            orderBy: { suc_codigo: 'asc' },
+          });
+          if (matchedSuc) resolvedSucCodigo = matchedSuc.suc_codigo;
+        }
+      }
+
       const nextFacNum = await this.nextSequenceValue(
         tx,
         'ferrocasa_fac_numero_seq',
@@ -269,7 +293,7 @@ class PedidoModel {
       const factura = await tx.factura.create({
         data: {
           fac_numero: nextFacNum,
-          suc_codigo: 'SUC-UIO1',
+          suc_codigo: resolvedSucCodigo,
           cli_ci_ruc: cliCiRuc,
           dir_codigo: dirCodigo,
           cup_codigo: validCouponCode,
