@@ -316,6 +316,32 @@ class PedidoModel {
 
           if (dec.count > 0) {
             remaining = Number((remaining - takeQty).toFixed(3));
+
+            // Descontar saldo FIFO en LOTE_ENTRADA si existen lotes recibidos para este producto
+            let lotRemaining = takeQty;
+            let primaryLotNum = null;
+            const openLots = await tx.lote_entrada.findMany({
+              where: {
+                prd_codigo: li.prd_codigo,
+                bod_codigo: bod.bod_codigo,
+                lot_saldo: { gt: 0 },
+              },
+              orderBy: [{ lot_fecha_ingreso: 'asc' }, { lot_numero: 'asc' }],
+            });
+            for (const lot of openLots) {
+              if (lotRemaining <= 0) break;
+              const availLot = parseFloat(lot.lot_saldo);
+              const consume = Number(Math.min(lotRemaining, availLot).toFixed(4));
+              if (consume > 0) {
+                if (primaryLotNum === null) primaryLotNum = lot.lot_numero;
+                await tx.lote_entrada.update({
+                  where: { lot_numero: lot.lot_numero },
+                  data: { lot_saldo: { decrement: consume } },
+                });
+                lotRemaining = Number((lotRemaining - consume).toFixed(4));
+              }
+            }
+
             const nextKrdNum = await this.nextSequenceValue(
               tx,
               'ferrocasa_krd_numero_seq',
@@ -328,6 +354,7 @@ class PedidoModel {
                 krd_numero: nextKrdNum,
                 bod_codigo: bod.bod_codigo,
                 prd_codigo: li.prd_codigo,
+                lot_numero: primaryLotNum,
                 unm_codigo: li.unm_codigo,
                 trn_codigo: 'VTA',
                 fac_numero: factura.fac_numero,

@@ -425,6 +425,10 @@ async function main() {
   // 8. Limpiar productos previos si estamos reseteando al catálogo exacto de 100 productos
   await prisma.$transaction(async (tx) => {
     await tx.kardex.deleteMany({});
+    await tx.lote_entrada.deleteMany({});
+    await tx.prod_ordencompra.deleteMany({});
+    await tx.orden_compra.deleteMany({});
+    await tx.prove_prod.deleteMany({});
     await tx.detalle_factura.deleteMany({});
     await tx.factura.deleteMany({});
     await tx.especificacion_producto.deleteMany({});
@@ -520,6 +524,111 @@ async function main() {
     create: { trn_codigo: 'VTA', trn_descripcion: 'Venta Web / E-Commerce', trn_tipo: 'E' },
   });
 
+  // 11b. Proveedores, Órdenes de Compra, Lote de Entrada y Kardex inicial
+  const today = new Date();
+  await prisma.proveedor.upsert({
+    where: { prv_ci_ruc: '1790011223001' },
+    update: {},
+    create: {
+      prv_ci_ruc: '1790011223001',
+      prv_nombre: 'Stanley & DeWalt Distribuidora S.A.',
+      prv_direccion: 'Av. América N32-40, Quito',
+      prv_telefono: '022554400',
+      prv_correo: 'ventas@stanleyecuador.com',
+      prv_contacto: 'Ing. Roberto Paz',
+      prv_dias_entrega: 2,
+    },
+  });
+  await prisma.proveedor.upsert({
+    where: { prv_ci_ruc: '1790044556001' },
+    update: {},
+    create: {
+      prv_ci_ruc: '1790044556001',
+      prv_nombre: 'Pinturas y Acabados Ecuador Cía. Ltda.',
+      prv_direccion: 'Parque Industrial Norte Km 8, Quito',
+      prv_telefono: '022887711',
+      prv_correo: 'pedidos@pinturasec.com',
+      prv_contacto: 'Lic. Valeria Ortiz',
+      prv_dias_entrega: 3,
+    },
+  });
+
+  for (const [prd, prv] of [
+    ['HER-001', '1790011223001'],
+    ['HER-002', '1790011223001'],
+    ['PIN-001', '1790044556001'],
+  ]) {
+    await prisma.prove_prod.upsert({
+      where: { prd_codigo_prv_ci_ruc: { prd_codigo: prd, prv_ci_ruc: prv } },
+      update: {},
+      create: { prd_codigo: prd, prv_ci_ruc: prv },
+    });
+  }
+
+  // Orden de Compra 101 ya recibida en Bodega (con Lote 1 y Kardex ING)
+  await prisma.orden_compra.upsert({
+    where: { orc_numero: 101 },
+    update: {},
+    create: {
+      orc_numero: 101,
+      prv_ci_ruc: '1790011223001',
+      ple_cedula: '1710000001',
+      orc_fecha_com: today,
+      orc_fecha_entrega: today,
+      orc_estado: 'R',
+      orc_monto: 944.9,
+      prod_ordencompra: {
+        create: [{ prd_codigo: 'HER-001', por_cantidad: 15 }],
+      },
+      lote_entrada: {
+        create: [
+          {
+            lot_numero: 1,
+            bod_codigo: 'BOD1',
+            prd_codigo: 'HER-001',
+            lot_fecha_ingreso: today,
+            lot_cantidad: 15,
+            lot_costo_unit: 62.99,
+            lot_saldo: 14,
+          },
+        ],
+      },
+    },
+  });
+
+  await prisma.kardex.upsert({
+    where: { krd_numero: 1 },
+    update: {},
+    create: {
+      krd_numero: 1,
+      bod_codigo: 'BOD1',
+      prd_codigo: 'HER-001',
+      lot_numero: 1,
+      unm_codigo: 'UND',
+      trn_codigo: 'ING',
+      krd_cantidad: 15,
+      krd_costo: 62.99,
+    },
+  });
+
+  // Orden de Compra 102 pendiente para demostrar recepción en bodega en vivo
+  await prisma.orden_compra.upsert({
+    where: { orc_numero: 102 },
+    update: {},
+    create: {
+      orc_numero: 102,
+      prv_ci_ruc: '1790044556001',
+      ple_cedula: '1710000001',
+      orc_fecha_com: today,
+      orc_fecha_entrega: new Date(today.getTime() + 2 * 86400000),
+      orc_estado: 'P',
+      orc_monto: 63.0,
+      prod_ordencompra: {
+        create: [{ prd_codigo: 'PIN-001', por_cantidad: 20 }],
+      },
+    },
+  });
+
   // 12. Pedido de muestra para Carlos Mendoza
   await prisma.factura.create({
     data: {
@@ -557,7 +666,7 @@ async function main() {
     },
   });
 
-  console.log('✅ Seed completado con éxito: 100 productos (25 HERR, 25 CONS, 25 PINT, 25 JARD).');
+  console.log('✅ Seed completado con éxito: 100 productos (25 HERR, 25 CONS, 25 PINT, 25 JARD), proveedores, OC y Kardex.');
 }
 
 main()
