@@ -213,43 +213,65 @@ class PedidoModel {
           : baseShipping;
       const total = Number((taxableBase + iva + shipping).toFixed(2));
 
-      // 4. Registrar dirección y ciudad si aplica
+      // 4. Registrar dirección y ciudad si aplica (prioriza ciudades reales de BD)
       let dirCodigo = null;
       if (direccion && direccion.trim()) {
-        const cityMeta = [
-          { match: 'Guayaquil', ciu: 'GYE', pro: 'GU', proName: 'Guayas', ciuName: 'Guayaquil, Guayas', hours: 24 },
-          { match: 'Cuenca', ciu: 'CUE', pro: 'AZ', proName: 'Azuay', ciuName: 'Cuenca, Azuay', hours: 48 },
-          { match: 'Ambato', ciu: 'AMB', pro: 'TU', proName: 'Tungurahua', ciuName: 'Ambato, Tungurahua', hours: 24 },
-          { match: 'Santo Domingo', ciu: 'STO', pro: 'SD', proName: 'Santo Domingo', ciuName: 'Santo Domingo', hours: 24 },
-        ];
-        let chosen = { ciu: 'UIO', pro: 'PI', proName: 'Pichincha', ciuName: 'Quito, Pichincha', hours: 24 };
-        for (const item of cityMeta) {
-          if (ciudad.toLowerCase().includes(item.match.toLowerCase())) {
-            chosen = item;
-            break;
+        const cleanCity = String(ciudad || '').trim();
+        const cityFirst = cleanCity.split(',')[0].trim();
+        let resolvedCiuCodigo = null;
+
+        if (cleanCity) {
+          const existingCity = await tx.ciudad.findFirst({
+            where: {
+              OR: [
+                { ciu_codigo: cleanCity.toUpperCase().slice(0, 4) },
+                { ciu_nombre: { equals: cleanCity, mode: 'insensitive' } },
+                ...(cityFirst ? [{ ciu_nombre: { contains: cityFirst, mode: 'insensitive' } }] : []),
+              ],
+            },
+          });
+          if (existingCity) {
+            resolvedCiuCodigo = existingCity.ciu_codigo;
           }
         }
 
-        await tx.provincia.upsert({
-          where: { pro_codigo: chosen.pro },
-          update: {},
-          create: { pro_codigo: chosen.pro, pro_descripcion: chosen.proName },
-        });
-        await tx.ciudad.upsert({
-          where: { ciu_codigo: chosen.ciu },
-          update: {},
-          create: {
-            ciu_codigo: chosen.ciu,
-            pro_codigo: chosen.pro,
-            ciu_nombre: chosen.ciuName,
-            ciu_tiempo_entrega_h: chosen.hours,
-          },
-        });
+        if (!resolvedCiuCodigo) {
+          const cityMeta = [
+            { match: 'Guayaquil', ciu: 'GYE', pro: 'GU', proName: 'Guayas', ciuName: 'Guayaquil, Guayas', hours: 24 },
+            { match: 'Cuenca', ciu: 'CUE', pro: 'AZ', proName: 'Azuay', ciuName: 'Cuenca, Azuay', hours: 48 },
+            { match: 'Ambato', ciu: 'AMB', pro: 'TU', proName: 'Tungurahua', ciuName: 'Ambato, Tungurahua', hours: 24 },
+            { match: 'Santo Domingo', ciu: 'STO', pro: 'SD', proName: 'Santo Domingo', ciuName: 'Santo Domingo', hours: 24 },
+          ];
+          let chosen = { ciu: 'UIO', pro: 'PI', proName: 'Pichincha', ciuName: 'Quito, Pichincha', hours: 24 };
+          for (const item of cityMeta) {
+            if (cleanCity.toLowerCase().includes(item.match.toLowerCase())) {
+              chosen = item;
+              break;
+            }
+          }
+
+          await tx.provincia.upsert({
+            where: { pro_codigo: chosen.pro },
+            update: {},
+            create: { pro_codigo: chosen.pro, pro_descripcion: chosen.proName },
+          });
+          await tx.ciudad.upsert({
+            where: { ciu_codigo: chosen.ciu },
+            update: {},
+            create: {
+              ciu_codigo: chosen.ciu,
+              pro_codigo: chosen.pro,
+              ciu_nombre: chosen.ciuName,
+              ciu_tiempo_entrega_h: chosen.hours,
+            },
+          });
+          resolvedCiuCodigo = chosen.ciu;
+        }
 
         const newDir = await tx.direccion_cliente.create({
           data: {
             cli_ci_ruc: cliCiRuc,
-            ciu_codigo: chosen.ciu,
+            ciu_codigo: resolvedCiuCodigo,
             dir_alias: 'Entrega Web',
             dir_calle_principal: direccion.trim().slice(0, 200),
             dir_referencia: notas ? notas.trim().slice(0, 180) : null,
