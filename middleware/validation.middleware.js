@@ -111,8 +111,18 @@ export const validateProductCreate = [
     .isFloat({ gt: 0 })
     .withMessage('El precio debe ser un número mayor a 0.'),
   body('stock')
-    .isInt({ min: 0 })
-    .withMessage('El stock debe ser un entero mayor o igual a 0.'),
+    .isFloat({ min: 0 })
+    .withMessage('El stock debe ser mayor o igual a 0.'),
+  body('esGranel')
+    .optional()
+    .customSanitizer((v) => (v === true || String(v).toUpperCase() === 'S' ? 'S' : 'N')),
+  body('permiteFraccion')
+    .optional()
+    .customSanitizer((v) => (v === true || String(v).toUpperCase() === 'S' ? 'S' : 'N')),
+  body('ventaMinima')
+    .optional({ nullable: true, checkFalsy: true })
+    .isFloat({ gt: 0 })
+    .withMessage('La compra mínima debe ser mayor a 0.'),
   body('codigo')
     .optional()
     .isString()
@@ -196,8 +206,23 @@ export const validateProductUpdate = [
     .withMessage('El precio anterior debe ser mayor a 0.'),
   body('stock')
     .optional()
-    .isInt({ min: 0 })
+    .isFloat({ min: 0 })
     .withMessage('El stock debe ser mayor o igual a 0.'),
+  body('unmCodigo')
+    .optional()
+    .isString()
+    .trim()
+    .isLength({ min: 1, max: 6 }),
+  body('esGranel')
+    .optional()
+    .customSanitizer((v) => (v === true || String(v).toUpperCase() === 'S' ? 'S' : 'N')),
+  body('permiteFraccion')
+    .optional()
+    .customSanitizer((v) => (v === true || String(v).toUpperCase() === 'S' ? 'S' : 'N')),
+  body('ventaMinima')
+    .optional({ nullable: true, checkFalsy: true })
+    .isFloat({ gt: 0 })
+    .withMessage('La compra mínima debe ser mayor a 0.'),
   body('badge')
     .optional({ nullable: true, checkFalsy: true })
     .isString()
@@ -221,6 +246,11 @@ export const validateOrderCreate = [
     .trim()
     .notEmpty()
     .withMessage('Cada ítem debe especificar productoId.'),
+  body('items.*.presentacionCodigo')
+    .optional({ nullable: true, checkFalsy: true })
+    .isString()
+    .trim()
+    .isLength({ min: 1, max: 20 }),
   body('items.*.cantidad')
     .isFloat({ gt: 0, max: 9999 })
     .withMessage('La cantidad de cada producto debe ser mayor a 0 y razonable.'),

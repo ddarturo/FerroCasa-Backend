@@ -82,12 +82,19 @@ class PedidoModel {
       throw err;
     }
 
-    // Agrupar ítems repetidos por código de producto antes de consultar/descontar
+    // Agrupar ítems repetidos por código de producto + presentación antes de consultar/descontar
     const groupedMap = new Map();
     for (const item of items) {
       const prodCode = String(item.productoId).trim().toUpperCase();
+      const presCode = item.presentacionCodigo ? String(item.presentacionCodigo).trim().toUpperCase() : '';
+      const groupKey = `${prodCode}::${presCode}`;
       const qty = parseFloat(item.cantidad);
-      groupedMap.set(prodCode, (groupedMap.get(prodCode) || 0) + qty);
+      const prev = groupedMap.get(groupKey);
+      groupedMap.set(groupKey, {
+        prodCode,
+        presCode: presCode || null,
+        qty: Number((((prev?.qty || 0) + qty)).toFixed(4)),
+      });
     }
 
     return prisma.$transaction(async (tx) => {
@@ -101,7 +108,7 @@ class PedidoModel {
       const lineItems = [];
       let subtotal = 0;
 
-      for (const [prodCode, qty] of groupedMap.entries()) {
+      for (const { prodCode, presCode, qty } of groupedMap.values()) {
         const producto = await tx.producto.findFirst({
           where: { prd_codigo: prodCode, prd_estado: 'A' },
           include: {
@@ -116,7 +123,18 @@ class PedidoModel {
           throw err;
         }
 
-        if (producto.prd_es_granel !== 'S' && !Number.isInteger(qty)) {
+        const presentacion = presCode
+          ? producto.presentacion_producto.find((pr) => pr.prp_codigo === presCode) || producto.presentacion_producto[0]
+          : producto.presentacion_producto[0];
+        if (!presentacion) {
+          const err = new Error(`El producto '${prodCode}' no tiene presentación de venta configurada.`);
+          err.status = 400;
+          throw err;
+        }
+
+        const allowsFraction =
+          producto.prd_es_granel === 'S' || presentacion.prp_permite_fraccion === 'S';
+        if (!allowsFraction && !Number.isInteger(qty)) {
           const err = new Error(
             `El producto '${producto.prd_nombre}' se vende por unidades enteras.`
           );
@@ -125,10 +143,13 @@ class PedidoModel {
           throw err;
         }
 
-        const presentacion = producto.presentacion_producto[0];
-        if (!presentacion) {
-          const err = new Error(`El producto '${prodCode}' no tiene presentación de venta configurada.`);
+        const minPurchase = parseFloat(presentacion.prp_venta_minima || 1);
+        if (qty + 1e-9 < minPurchase) {
+          const err = new Error(
+            `La compra mínima para '${producto.prd_nombre}' es ${minPurchase} ${presentacion.unm_codigo}.`
+          );
           err.status = 400;
+          err.code = 'MIN_PURCHASE_NOT_MET';
           throw err;
         }
 
@@ -139,7 +160,7 @@ class PedidoModel {
           (sum, b) => sum + parseFloat(b.prb_existencia || 0),
           0
         );
-        const qtyBase = Number((qty * parseFloat(presentacion.prp_factor_conversion)).toFixed(3));
+        const qtyBase = Number((qty * parseFloat(presentacion.prp_factor_conversion)).toFixed(4));
 
         if (totalAvailable < qtyBase) {
           const err = new Error(

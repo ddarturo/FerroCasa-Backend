@@ -79,7 +79,7 @@ const CATALOG_TEMPLATES = {
     { nombre: 'Saco de Cemento Portland Especial 50kg', mar: 'HLCM', unm: 'SACO', img: IMG.cemento, precio: 9.75, ant: 10.5, badge: 'BESTSELLER', stock: 120 },
     { nombre: 'Cemento Estructural Alta Resistencia 25kg', mar: 'HLCM', unm: 'SACO', img: IMG.cemento, precio: 5.5, ant: null, badge: null, stock: 95 },
     { nombre: 'Cemento Hidráulico Uso General 50kg', mar: 'HLCM', unm: 'SACO', img: IMG.cemento, precio: 9.25, ant: 10.0, badge: 'OFERTA', stock: 150 },
-    { nombre: 'Mortero Premezclado Albañilería 25kg', mar: 'FERR', unm: 'SACO', img: IMG.cemento, precio: 6.4, ant: null, badge: null, stock: 80 },
+    { nombre: 'Mortero Premezclado Albañilería (Granel por KG)', mar: 'FERR', unm: 'KG', img: IMG.cemento, precio: 1.8, ant: null, badge: 'GRANEL', stock: 80, esGranel: 'S', permiteFraccion: 'S', ventaMinima: 0.25 },
     { nombre: 'Carretilla de Construcción Reforzada 90L', mar: 'FRTL', unm: 'UND', img: IMG.carretilla, precio: 68.0, ant: 79.99, badge: 'BESTSELLER', stock: 14 },
     { nombre: 'Carretilla Tolva Metálica Llanta Neumática', mar: 'TRPR', unm: 'UND', img: IMG.carretilla, precio: 74.5, ant: null, badge: 'NUEVO', stock: 11 },
     { nombre: 'Carretilla Obra Pesada Calibre 16 100L', mar: 'FRTL', unm: 'UND', img: IMG.carretilla, precio: 89.0, ant: 98.0, badge: null, stock: 9 },
@@ -181,6 +181,9 @@ function build100Products() {
         prd_precio_ven_ant: item.ant,
         prd_calificacion: Number((4.3 + ((idx % 7) * 0.1)).toFixed(2)),
         stock: item.stock,
+        esGranel: item.esGranel || 'N',
+        permiteFraccion: item.permiteFraccion || 'N',
+        ventaMinima: item.ventaMinima || 1,
         specs: [
           { label: 'Código SKU', value: code },
           { label: 'Categoría', value: catCodigo === 'HERR' ? 'Herramientas' : catCodigo === 'CONS' ? 'Construcción' : catCodigo === 'PINT' ? 'Pintura' : 'Jardín' },
@@ -324,6 +327,44 @@ async function ensureGeoAndSucursales() {
   }
 }
 
+async function ensureGranelCatalogDemo() {
+  await prisma.unidad_medida.upsert({
+    where: { unm_codigo: 'KG' },
+    update: { unm_permite_decimal: 'S' },
+    create: {
+      unm_codigo: 'KG',
+      unm_descripcion: 'Kilogramo',
+      unm_abreviatura: 'kg',
+      unm_magnitud: 'MASA',
+      unm_permite_decimal: 'S',
+    },
+  });
+
+  const con004 = await prisma.producto.findUnique({ where: { prd_codigo: 'CON-004' } });
+  if (con004 && con004.prd_es_granel !== 'S') {
+    await prisma.producto.update({
+      where: { prd_codigo: 'CON-004' },
+      data: {
+        prd_nombre: 'Mortero Premezclado Albañilería (Granel por KG)',
+        unm_codigo: 'KG',
+        prd_badge: 'GRANEL',
+        prd_precio_venta: 1.8,
+        prd_es_granel: 'S',
+      },
+    });
+    await prisma.presentacion_producto.updateMany({
+      where: { prd_codigo: 'CON-004' },
+      data: {
+        unm_codigo: 'KG',
+        prp_descripcion: 'Venta a granel por Kilogramo (KG)',
+        prp_precio_venta: 1.8,
+        prp_permite_fraccion: 'S',
+        prp_venta_minima: 0.25,
+      },
+    });
+  }
+}
+
 async function main() {
   const forceSeed = process.argv.includes('--force') || process.env.FORCE_SEED === 'true';
   await ensureGeoAndSucursales();
@@ -331,6 +372,7 @@ async function main() {
   if (!forceSeed) {
     const existingProducts = await prisma.producto.count();
     if (existingProducts > 0) {
+      await ensureGranelCatalogDemo();
       console.log(`✅ Base de datos ya inicializada (${existingProducts} productos). Seed omitido para preservar datos.`);
       return;
     }
@@ -533,7 +575,7 @@ async function main() {
         prd_precio_venta: p.prd_precio_venta,
         prd_precio_ven_ant: p.prd_precio_ven_ant,
         prd_paga_iva: 'S',
-        prd_es_granel: 'N',
+        prd_es_granel: p.esGranel || 'N',
         prd_es_peligroso: 'N',
         prd_stock_min: 5,
         prd_calificacion: p.prd_calificacion,
@@ -550,8 +592,8 @@ async function main() {
         prp_factor_conversion: 1,
         prp_precio_venta: p.prd_precio_venta,
         prp_precio_anterior: p.prd_precio_ven_ant,
-        prp_permite_fraccion: 'N',
-        prp_venta_minima: 1,
+        prp_permite_fraccion: p.permiteFraccion || 'N',
+        prp_venta_minima: p.ventaMinima || 1,
         prp_estado: 'A',
       },
     });

@@ -12,7 +12,24 @@ class ProductoModel {
       (sum, b) => sum + parseFloat(b.prb_existencia || 0),
       0
     );
-    const presentacionPrincipal = (p.presentacion_producto || [])[0] || null;
+    const presentaciones = (p.presentacion_producto || []).map((pr) => ({
+      codigo: pr.prp_codigo,
+      descripcion: pr.prp_descripcion,
+      unmCodigo: pr.unm_codigo,
+      precioVenta: parseFloat(pr.prp_precio_venta),
+      precioAnterior: pr.prp_precio_anterior ? parseFloat(pr.prp_precio_anterior) : null,
+      factorConversion: parseFloat(pr.prp_factor_conversion || 1),
+      permiteFraccion: pr.prp_permite_fraccion === 'S' || p.prd_es_granel === 'S',
+      ventaMinima: parseFloat(pr.prp_venta_minima || 1),
+    }));
+    const presentacionPrincipal = presentaciones[0] || null;
+    const esGranel = p.prd_es_granel === 'S';
+    const permiteFraccion = Boolean(presentacionPrincipal?.permiteFraccion || esGranel);
+    const ventaMinima = presentacionPrincipal
+      ? presentacionPrincipal.ventaMinima
+      : permiteFraccion
+        ? 0.25
+        : 1;
 
     return {
       id: p.prd_codigo,
@@ -25,16 +42,21 @@ class ProductoModel {
       precio: parseFloat(p.prd_precio_venta),
       precioAnterior: p.prd_precio_ven_ant ? parseFloat(p.prd_precio_ven_ant) : null,
       precioCompra: parseFloat(p.prd_precio_compra),
-      stock: Math.round(stockTotal),
+      stock: Number(stockTotal.toFixed(3)),
       stockMinimo: parseFloat(p.prd_stock_min || 0),
       categoria: p.categoria?.cat_nombre || p.cat_codigo,
       catCodigo: p.cat_codigo,
       marca: p.marca?.mar_nombre || p.mar_codigo,
       marCodigo: p.mar_codigo,
       unidad: p.unidad_medida?.unm_abreviatura || p.unm_codigo,
-      unmCodigo: p.unm_codigo,
+      unmCodigo: presentacionPrincipal?.unmCodigo || p.unm_codigo,
+      unidadPermiteDecimal: p.unidad_medida?.unm_permite_decimal === 'S',
+      esGranel,
+      permiteFraccion,
+      ventaMinima,
       calificacion: parseFloat(p.prd_calificacion || 4.5),
-      presentacionCodigo: presentacionPrincipal?.prp_codigo || null,
+      presentacionCodigo: presentacionPrincipal?.codigo || null,
+      presentaciones,
       specs: (p.especificacion_producto || []).map((s) => ({
         label: s.esp_etiqueta,
         value: s.esp_valor,
@@ -206,7 +228,21 @@ class ProductoModel {
     const marCodigo = await this.resolveMarca(data.marca || data.marCodigo);
     const unmCodigo = await this.resolveUnidad(data.unmCodigo);
     const precio = parseFloat(data.precio);
-    const stock = parseInt(data.stock, 10);
+    const stock = Number((parseFloat(data.stock) || 0).toFixed(4));
+    const esGranel =
+      data.esGranel === true || String(data.esGranel || '').toUpperCase() === 'S' ? 'S' : 'N';
+    const permiteFraccion =
+      data.permiteFraccion !== undefined
+        ? data.permiteFraccion === true || String(data.permiteFraccion).toUpperCase() === 'S'
+          ? 'S'
+          : 'N'
+        : esGranel;
+    const ventaMinima =
+      data.ventaMinima !== undefined && parseFloat(data.ventaMinima) > 0
+        ? Number(parseFloat(data.ventaMinima).toFixed(4))
+        : permiteFraccion === 'S'
+          ? 0.25
+          : 1;
 
     const validBadges = ['NUEVO', 'BESTSELLER', 'OFERTA', 'GRANEL'];
     const rawBadge = data.badge ? data.badge.toUpperCase() : null;
@@ -228,6 +264,7 @@ class ProductoModel {
           prd_precio_compra: Number((precio * 0.7).toFixed(2)),
           prd_precio_venta: precio,
           prd_precio_ven_ant: data.precioAnterior ? parseFloat(data.precioAnterior) : null,
+          prd_es_granel: esGranel,
           prd_stock_min: 5,
           prd_calificacion: 4.7,
           prd_estado: 'A',
@@ -242,6 +279,8 @@ class ProductoModel {
           prp_descripcion: `Presentación estándar (${unmCodigo})`,
           prp_factor_conversion: 1,
           prp_precio_venta: precio,
+          prp_permite_fraccion: permiteFraccion,
+          prp_venta_minima: ventaMinima,
           prp_estado: 'A',
         },
       });
@@ -282,6 +321,7 @@ class ProductoModel {
     const marCodigo = data.marca || data.marCodigo
       ? await this.resolveMarca(data.marca || data.marCodigo)
       : undefined;
+    const unmCodigo = data.unmCodigo ? await this.resolveUnidad(data.unmCodigo) : undefined;
 
     const validBadges = ['NUEVO', 'BESTSELLER', 'OFERTA', 'GRANEL'];
     let badgeUpdate = undefined;
@@ -298,13 +338,33 @@ class ProductoModel {
       if (data.imagen !== undefined) updateData.prd_imagen_url = data.imagen || DEFAULT_IMG;
       if (catCodigo) updateData.cat_codigo = catCodigo;
       if (marCodigo) updateData.mar_codigo = marCodigo;
+      if (unmCodigo) updateData.unm_codigo = unmCodigo;
       if (badgeUpdate !== undefined) updateData.prd_badge = badgeUpdate;
+      if (data.esGranel !== undefined) {
+        updateData.prd_es_granel =
+          data.esGranel === true || String(data.esGranel).toUpperCase() === 'S' ? 'S' : 'N';
+      }
+
+      const presUpdate = {};
+      if (unmCodigo) presUpdate.unm_codigo = unmCodigo;
       if (data.precio !== undefined) {
         const p = parseFloat(data.precio);
         updateData.prd_precio_venta = p;
+        presUpdate.prp_precio_venta = p;
+      }
+      if (data.permiteFraccion !== undefined || data.esGranel !== undefined) {
+        const rawFrac = data.permiteFraccion !== undefined ? data.permiteFraccion : data.esGranel;
+        presUpdate.prp_permite_fraccion =
+          rawFrac === true || String(rawFrac).toUpperCase() === 'S' ? 'S' : 'N';
+      }
+      if (data.ventaMinima !== undefined && parseFloat(data.ventaMinima) > 0) {
+        presUpdate.prp_venta_minima = Number(parseFloat(data.ventaMinima).toFixed(4));
+      }
+
+      if (Object.keys(presUpdate).length > 0) {
         await tx.presentacion_producto.updateMany({
           where: { prd_codigo: codigo },
-          data: { prp_precio_venta: p },
+          data: presUpdate,
         });
       }
 
@@ -316,13 +376,14 @@ class ProductoModel {
       }
 
       if (data.stock !== undefined) {
+        const parsedStock = Number((parseFloat(data.stock) || 0).toFixed(4));
         await tx.prod_bodga.upsert({
           where: { prd_codigo_bod_codigo: { prd_codigo: codigo, bod_codigo: 'BOD1' } },
-          update: { prb_existencia: parseInt(data.stock, 10) },
+          update: { prb_existencia: parsedStock },
           create: {
             prd_codigo: codigo,
             bod_codigo: 'BOD1',
-            prb_existencia: parseInt(data.stock, 10),
+            prb_existencia: parsedStock,
           },
         });
       }
